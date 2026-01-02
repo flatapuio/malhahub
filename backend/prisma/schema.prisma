@@ -1,0 +1,157 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Client {
+  id        String   @id @default(uuid())
+  name      String
+  email     String?  @unique
+  phone     String?
+  cpf_cnpj  String?
+  address   String?
+  city      String?
+  state     String? // UF
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  price       Decimal
+  sku         String?
+  ncm         String? // Fiscal
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       OrderItem[]
+}
+
+enum OrderStatus {
+  ORCAMENTO
+  APROVADO
+  PRODUCAO
+  EXPEDICAO
+  CONCLUIDO
+}
+
+model Order {
+  id                  String      @id @default(uuid())
+  clientId            String      @map("cliente_id")
+  client              Client      @relation(fields: [clientId], references: [id])
+  status              OrderStatus @default(ORCAMENTO)
+  totalValue          Decimal     @map("valor_total")
+  deliveryDate        DateTime?   @map("data_entrega_prevista")
+  
+  // Fiscal Metadata
+  nfeKey              String?     @map("chave_nfe")
+  nfeUrl              String?     @map("url_nfe")
+  nfeStatus           String?     @map("status_nfe") // PENDING, PROCESSING, EMITTED, ERROR
+
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  
+  items               OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String   @id @default(uuid())
+  orderId     String   @map("pedido_id")
+  order       Order    @relation(fields: [orderId], references: [id])
+  productId   String   @map("produto_id")
+  product     Product  @relation(fields: [productId], references: [id])
+  totalQty    Int      @map("quantidade_total")
+  unitPrice   Decimal  @map("preco_unitario")
+  
+  grid        OrderItemGrid[]
+
+  @@map("order_items")
+}
+
+enum Size {
+  P
+  M
+  G
+  GG
+  XG
+}
+
+model OrderItemGrid {
+  id          String    @id @default(uuid())
+  orderItemId String    @map("item_pedido_id")
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id])
+  color       String    @map("cor_id") // Hex or ID
+  size        Size      @map("tamanho")
+  quantity    Int       @map("quantidade")
+
+  @@map("order_item_grid")
+}
+
+enum UnitType {
+  KG
+  METROS
+}
+
+model FabricStock {
+  id          String   @id @default(uuid())
+  name        String   @map("nome_tecido")
+  color       String   @map("cor")
+  unitType    UnitType @map("tipo_unidade")
+  quantity    Decimal  @map("quantidade_atual")
+  batch       String?  @map("lote")
+  location    String?  @map("localizacao_deposito")
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("fabric_stock")
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  DOCUMENT
+  TEMPLATE
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model WhatsappMessage {
+  id          String      @id @default(uuid())
+  leadId      String?     @map("lead_id") // Optional link to Client/Lead
+  sessionId   String      @map("session_id")
+  wamid       String?     @unique // WhatsApp Message ID
+  type        MessageType
+  content     String      @db.Text
+  direction   MessageDirection
+  status      MessageStatus?
+  timestamp   DateTime    @default(now())
+
+  @@map("whatsapp_messages")
+}
